@@ -1,0 +1,7 @@
+Condition,Controller,GroupCount,sum_Converged,sum_Recovered
+Bias step,AR-ADCS,10,0,0
+Bias step,RLS-ILC-MPC,10,9,0
+Double noise,AR-ADCS,10,0,0
+Double noise,RLS-ILC-MPC,10,8,0
+Nominal noise,AR-ADCS,10,0,0
+Nominal noise,RLS-ILC-MPC,10,10,0
