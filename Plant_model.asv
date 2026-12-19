@@ -1,0 +1,214 @@
+%% Heidi Eren
+% Plant Model
+
+clear;
+clc;
+close all;
+
+%% Load uncompensated experimental data
+
+data = readtable('1.2 ml.csv', ...
+    'VariableNamingRule','preserve');
+
+Vtg = 1.2;
+
+% Measured weight in grams
+m = data{:,1};
+
+% Convert mass to volume
+density = 1; % g/mL, approximate water density
+
+V = m/density;
+
+% Identify calibration markers
+markers = find(m == -99);
+
+nSeq = length(markers);
+
+fprintf('Number of calibration markers: %d\n',nSeq);
+
+%% Split calibration sequences
+
+nTrain = floor(0.6*nSeq);
+nValidation = floor(0.2*nSeq);
+
+trainSeq = 1:nTrain;
+
+valSeq = nTrain+1:nTrain+nValidation;
+
+testSeq = nTrain+nValidation+1:nSeq;
+
+%% Identify independent AR plant
+
+pPlant = 10;
+
+Xplant = [];
+Yplant = [];
+
+for s = trainSeq
+
+    startIdx = markers(s)+1;
+
+    if s < nSeq
+        endIdx = markers(s+1)-1;
+    else
+        endIdx = length(V);
+    end
+
+    Vseq = V(startIdx:endIdx);
+
+    % Center around nominal target
+    xseq = Vseq - Vtg;
+
+    n = length(xseq);
+
+    if n <= pPlant
+        continue;
+    end
+
+    for j = pPlant:n-1
+
+        % Previous 10 volume deviations
+        phi = [1, xseq(j:-1:j-pPlant+1)'];
+
+        Xplant = [Xplant; phi];
+
+        Yplant = [Yplant; xseq(j+1)];
+
+    end
+
+end
+
+% Remove invalid samples
+valid = all(isfinite(Xplant),2) & ...
+        isfinite(Yplant);
+
+Xplant = Xplant(valid,:);
+Yplant = Yplant(valid);
+
+%% Ordinary least squares estimation
+
+betaPlant = Xplant\Yplant;
+
+cPlant = betaPlant(1);
+aPlant = betaPlant(2:end);
+
+disp('Independent plant parameters:');
+disp(betaPlant);
+
+fprintf('Regression rank: %d\n',rank(Xplant));
+
+fprintf('Condition number: %.4f\n', ...
+    cond(Xplant));
+
+%% Estimate plant disturbance characteristics
+
+YhatPlant = Xplant*betaPlant;
+
+residualPlant = Yplant - YhatPlant;
+
+% Center residuals around zero
+residualPlant = residualPlant - mean(residualPlant);
+
+sigmaPlant = std(residualPlant);
+
+fprintf('Plant residual standard deviation: %.4f uL\n', ...
+    sigmaPlant*1000);
+
+fprintf('Plant training RMSE: %.4f uL\n', ...
+    sqrt(mean((Yplant-YhatPlant).^2))*1000);
+
+figure;
+
+histogram(residualPlant*1000,40);
+
+xlabel('Plant Residual (\muL)');
+ylabel('Frequency');
+title('Experimental Dispensing Disturbance Distribution');
+
+grid on;
+
+
+%% Check plant model stability
+
+plantPoles = roots([1; -aPlant]);
+
+disp('Plant poles:');
+disp(plantPoles);
+
+maxPole = max(abs(plantPoles));
+
+fprintf('Maximum pole magnitude: %.6f\n',maxPole);
+
+if maxPole < 1
+    disp('Independent AR plant is stable.');
+else
+    error('AR plant is unstable. Revise model identification.');
+end
+
+%% plot on unit circle
+figure;
+
+t = linspace(0,2*pi,300);
+
+plot(cos(t),sin(t),'--k');
+hold on;
+
+plot(real(plantPoles),imag(plantPoles), ...
+    'rx','MarkerSize',10,'LineWidth',2);
+
+axis equal;
+grid on;
+
+xlabel('Real Axis');
+ylabel('Imaginary Axis');
+title('Independent AR Plant Stability');
+
+
+
+
+%% Validate simulated plant
+
+s = valSeq(1);
+
+startIdx = markers(s)+1;
+
+if s < nSeq
+    endIdx = markers(s+1)-1;
+else
+    endIdx = length(V);
+end
+
+V_exp = V(startIdx:endIdx);
+
+N = length(V_exp);
+
+%% Initialize plant using first 10 measurements
+
+x_history = V_exp(pPlant:-1:1) - Vtg;
+
+V_sim = NaN(N,1);
+
+V_sim(1:pPlant) = V_exp(1:pPlant);
+
+% Constant nominal pump command
+u_sim = Vtg*ones(N,1);
+
+% Reproducible disturbance realization
+rng(42);
+
+w_sim = residualPlant( ...
+    randi(length(residualPlant),N,1));
+
+%% Free-running simulation
+
+for j = pPlant:N-1
+
+    [V_sim(j+1),x_history] = ...
+        Pump_plant(u_sim(j+1), ...
+                   x_history, ...
+                   betaPlant, ...
+                   Vtg, ...
+                   w_sim(j+1));
+
+end
