@@ -1,5 +1,9 @@
 # Iterative Learning Model Predictive Control for Dose-to-Dose Optimization in Pharmaceutical Peristaltic Pump Filling
 
+MEEE 6610 - Nonlinear & Adaptive Control Systems
+Final Project
+By Heidi Eren
+
 ## 1. Project overview
 
 This project investigates an adaptive iterative learning model predictive control (IL-MPC) framework for improving low-volume pharmaceutical peristaltic pump filling systems. The controller combines recursive least squares (RLS), an autoregressive model with exogenous input (ARX), iterative learning control (ILC), and constrained model predictive control (MPC). Performance is compared against a reconstructed autoregressive adaptive dispensing control system (AR-ADCS) using a data-driven simulation plant.
