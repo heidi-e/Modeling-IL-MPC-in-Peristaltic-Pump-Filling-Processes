@@ -157,10 +157,10 @@ Key metrics include absolute dosing bias, RMSE, MAE, delivered-volume standard d
 
 ## 7. References
 
-[1] D. Privitera, S. Bellissima, and S. Bartolini, “Adaptive dosing control system through ARIMA model for peristaltic pumps,” *IEEE Access*, 2023, doi: 10.1109/ACCESS.2023.3314379.
-[2] D. Privitera et al., “Application of LSTM and GRU neural networks to improve peristaltic pump dosing accuracy,” *Intelligent Systems with Applications*, 2025, doi: 10.1016/j.iswa.2025.200571.
-[3] D. Privitera, A. Mecocci, and S. Bartolini, “Extensive dataset for peristaltic pump accuracy enhancement in pharmaceutical environments,” *Scientific Data*, 2025, doi: 10.1038/s41597-025-05902-z.
-[4] X. Luo, Z. Zhong, P. Deng, Y. Fei, P. Cui, W. Zhu, Z. Xiao, T. Wang, and L. Li, “Adaptive closed-loop control system for the optimization of tablet manufacturing processes,” *Pharmaceutics*, vol. 17, no. 12, Art. no. 1510, 2025, doi: 10.3390/pharmaceutics17121510
+1. D. Privitera, S. Bellissima, and S. Bartolini, “Adaptive dosing control system through ARIMA model for peristaltic pumps,” *IEEE Access*, 2023, doi: 10.1109/ACCESS.2023.3314379.
+2. D. Privitera et al., “Application of LSTM and GRU neural networks to improve peristaltic pump dosing accuracy,” *Intelligent Systems with Applications*, 2025, doi: 10.1016/j.iswa.2025.200571.
+3. D. Privitera, A. Mecocci, and S. Bartolini, “Extensive dataset for peristaltic pump accuracy enhancement in pharmaceutical environments,” *Scientific Data*, 2025, doi: 10.1038/s41597-025-05902-z.
+4. X. Luo, Z. Zhong, P. Deng, Y. Fei, P. Cui, W. Zhu, Z. Xiao, T. Wang, and L. Li, “Adaptive closed-loop control system for the optimization of tablet manufacturing processes,” *Pharmaceutics*, vol. 17, no. 12, Art. no. 1510, 2025, doi: 10.3390/pharmaceutics17121510
 
 The inspected comparison script implements the AR forecast, simulated pump plant, RLS estimator, MPC prediction, and quadratic programming solver as local MATLAB functions. AR-ADCS is reconstructed from the published methodology and is not claimed to be an exact reproduction of the authors' original implementation. 
 
