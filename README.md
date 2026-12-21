@@ -97,9 +97,9 @@ After running script seven, execute the supplementary parameter-sensitivity scri
 
 | Script | Parameter varied | Values in inspected version | Defined fixed tuning values |
 |---|---|---|---|
-| `IL_MPC_gain_sweep.m` | ILC learning gain `L` | 0.2, 0.05 | lambda = 5; gamma = 0.5 |
-| `IL_MPC_gamma_sweep.m` | ILC reference-tracking weight `gamma` | 1, 0.1 | L = 0.05; lambda = 5 |
-| `IL_MPC_lambda_sweep.m` | Command increment penalty `lambda` | 0.1, 0.25, 0.5, 1, 2, 5, 10 | L = 0.2; gamma = 0.5 |
+| `IL_MPC_gain_sweep.m` | ILC learning gain `L` | 0.2, 0.05 | λ = 5; γ = 0.5 |
+| `IL_MPC_gamma_sweep.m` | ILC reference-tracking weight `γ` | 1, 0.1 | L = 0.05; λ = 5 |
+| `IL_MPC_lambda_sweep.m` | Command increment penalty `λ` | 0.1, 0.25, 0.5, 1, 2, 5, 10 | L = 0.2; γ = 0.5 |
 
 Each sweep isolates a parameter within its own configuration while the fixed settings differ between sweeps. The final comparison uses explicitly defined selected parameters rather than automatically importing an optimum from the sweeps.
 
