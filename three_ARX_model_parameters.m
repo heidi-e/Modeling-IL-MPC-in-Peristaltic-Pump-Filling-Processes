@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % ARX Model Implementation
 
 clear; clc; close all;

@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % MPC objective
 
 function [u_next,Vpred,J,feasible] = ...

@@ -1,57 +1,97 @@
 %% Heidi Eren
+% hce2108
 % Complete AR-ADCS vs RLS-IL-MPC Model Performance Evaluation
 
 clear; clc; close all;
+% upload saved parameters
 load('Independent_plant.mat');
 load('ARX_final_parameters.mat');
+
+% load initial ARX parameter estimates
+% (simulation duration, target dispensing volume, 
+% and uncompensated initialization period)
+
 theta0=theta(:);
 Vtg=1.2; N=300; TW=100; pADCS=10; TW_ADCS=100;
+%RLS forgetting factor, initial covariance matrix, and ILC gain
 rho=0.995; P0=diag([1,0.01,10]);
 L=0.05;
+% define MPC prediction and control horizons, objective function weights,
+% and operational constraints on pump commands and dispensing volumes
 params=struct('Np',10,'Nc',5,'wb',10,'wV',1,'lambda',5, ...
     'gamma',0.1,'umin',1.170,'umax',1.230,'du_max',0.005, ...
     'Vmin',0.98*Vtg,'Vmax',1.02*Vtg);
-% Reconstructed raw-history AR-ADCS; optional matched actuator limits.
-% Set true for a separate matched-constraints experiment.
+
+% Reconstructed raw-history AR-ADCS
+% Set true for a separate matched-constraints experiment
 constrainADCS=false;
-% Optional nominal-equivalent history (modified ADCS, not original baseline).
 normalizeADCS=false;
+% system bias
+% disturbance magnitude & onset
 baseBias=-0.007350; stepCycle=201; biasStep=-0.010;
 window=20; biasTol=0.001; dwell=20; nSeeds=10;
+
 labels={'RLS-ILC-MPC','AR-ADCS'};
 conditions={'Nominal noise','Double noise','Bias step'};
 colors=[0 0.45 0.74;0.85 0.33 0.10];
+
+% evaluate controller performance only during active closed-loop control
 idx=(TW+1:N)';
 Runs=struct([]); rows=cell(0,19);
+
+% Simulate controllers under different operating conditions
 for s=1:numel(conditions)
+
+    % define conditions
+    % condition 1: nominal noise
+    % condition 2: double noise begins at cycle 101
+    % condition 3: systematic bias at cycle 201 and maintained
+
     d=baseBias*ones(N,1); scale=ones(N,1);
     if s==2, scale(TW+1:end)=2; end
     if s==3, d(stepCycle:end)=baseBias+biasStep; end
     for seed=1:nSeeds
+
+        % sample
         rng(41+seed);
         w=residualPlant(randi(numel(residualPlant),N,1));
         w=w(:).*scale;
+        % initialize conditions
         V=NaN(N,2); u=Vtg*ones(N,2); timing=NaN(N,2);
         x=zeros(pPlant,2); th=theta0; P=P0; eta=0;
         fallback=false(N,2); invalid=false(N,2);
+
+        % run dose-to-dose closed-loop simulation
         for j=1:N
+            % maintain nominal pump commands during the first 100 cycles
             if j>TW
+                % update ILC compensation using the previous tracking error
                 tic;
                 eta=eta+L*(Vtg-V(j-1,1));
                 eta=min(max(eta,params.umin-Vtg),params.umax-Vtg);
+                % optimize next pump command with ARX model 
                 [u(j,1),~,~,~,info]=IL_MPC_controller( ...
                     V(j-1,1),u(j-1,1),th,Vtg,Vtg+eta,params);
                 timing(j,1)=toc; fallback(j,1)=info.fallback;
+
+                % define AR-ADCS: extract the most recent 100 dispensing volumes
+                % and generate a prediction
                 tic;
                 ii=j-TW_ADCS:j-1;
                 hist=V(ii,2);
                 if normalizeADCS, hist=hist.*Vtg./u(ii,2); end
                 Vp=AR_forecast(hist,pADCS);
+
+                % calculate compensated pump command using the ADCS
+                % compensation law
                 if isfinite(Vp) && Vp>0
                     cmd=Vtg^2/Vp;
                 else
                     cmd=u(j-1,2); invalid(j,2)=true;
                 end
+
+                % apply same actuator magnitude and rate
+                % constraints used by IL-MPC for a matched comparison
                 if constrainADCS
                     lo=max(params.umin,u(j-1,2)-params.du_max);
                     hi=min(params.umax,u(j-1,2)+params.du_max);
@@ -59,38 +99,62 @@ for s=1:numel(conditions)
                 end
                 u(j,2)=cmd; timing(j,2)=toc;
             end
+
+            % apply each controller's pump command to its corresponding
+            % instance of the independent simulation plant using the 
+            % same stochastic innovation and systematic bias
             for k=1:2
                 [V(j,k),x(:,k)]=Pump_plant(u(j,k),x(:,k), ...
                     betaPlant,Vtg,w(j),d(j));
             end
+
+            % update ARX model parameters using RLS after obtaining
+            % the latest simulated dispensing measurement
             if j>1
                 [th,P]=RLS_update(th,P,[V(j-1,1);u(j,1);1],V(j,1),rho);
             end
         end
+
+        % Calculate closed-loop performance metrics
+
+        % extract tracking errors and dose-to-dose command increments
+        % during active control
         E=V(idx,:)-Vtg; DU=diff(u(TW:N,:),1,1)*1000;
         count=(1:numel(idx))';
+
+        % calculate cumulative RMSE and absolute mean tracking error
         cumRMSE=sqrt(bsxfun(@rdivide,cumsum(E.^2,1),count))*1000;
         cumBias=abs(bsxfun(@rdivide,cumsum(E,1),count))*1000;
+
+        % calculate moving absolute bias and command increment variability
         localBias=abs(movmean(E,[window-1 0],1))*1000;
         localSD=movstd(DU,[window-1 0],0,1);
+        % exclude incomplete moving windows and calculate max
+        % positive dispensing error observed up to each filling cycle
         localBias(1:window-1,:)=NaN; localSD(1:window-1,:)=NaN;
         over=max(E,0)*1000; peakOver=cummax(over,1);
+
+        % save simulation trajectories and performance histories
         Runs(s,seed).V=V; Runs(s,seed).u=u;
         Runs(s,seed).cumRMSE=cumRMSE; Runs(s,seed).cumBias=cumBias;
         Runs(s,seed).localBias=localBias; Runs(s,seed).localSD=localSD;
         Runs(s,seed).peakOver=peakOver; Runs(s,seed).w=w;
         Runs(s,seed).d=d; Runs(s,seed).timing=timing;
+
+        % evaluate convergence and summarize individual simulation runs
         for k=1:2
-            % Convergence: first full trailing window within tolerance
-            % followed by dwell consecutive qualifying windows.
-            % For step recovery, use only post-step observations.
+
+            
+            % set first full trailing window within tolerance
             conv=settle_cycles(E(:,k),window,biasTol,dwell);
             recovery=NaN;
             if s==3
                 conv=settle_cycles(E(idx<stepCycle,k),window,biasTol,dwell);
                 recovery=settle_cycles(E(idx>=stepCycle,k),window,biasTol,dwell);
             end
+            % estimate the steady-state pump command (from final 20 cycles)
             uss=mean(u(end-window+1:end,k));
+            % record metrics
             rows(end+1,:)={conditions{s},seed,labels{k}, ...
                 mean(E(:,k))*1000,abs(mean(E(:,k)))*1000, ...
                 sqrt(mean(E(:,k).^2))*1000,mean(abs(E(:,k)))*1000, ...
@@ -103,9 +167,10 @@ for s=1:numel(conditions)
                 mean(timing(idx,k))*1000,sum(fallback(idx,k)|invalid(idx,k))};
         end
     end
-    % Plot representative paired seed; all seeds retained in Runs and table.
+    % visualize comparative controller performance
     R=Runs(s,1);
     figure('Color','w','Position',[100 100 1100 850]);
+    % organize into comparative subplots for each operating condition
     data={R.V(idx,:),R.u(idx,:),R.cumRMSE,R.cumBias,R.localBias,R.localSD,R.peakOver};
     titles={'Delivered volume','Pump commands','Cumulative RMS tracking error', ...
         'Cumulative absolute bias','Moving absolute bias','Moving command increment SD','Running peak overfill'};
@@ -122,24 +187,30 @@ for s=1:numel(conditions)
         xlim([TW+1 N]); grid on;
         if p==1, legend(labels,'Location','best'); end
     end
+    % save in matlab
     sgtitle([conditions{s},' | paired seed 1']);
     savefig(gcf,sprintf('Controller_comparison_%d.fig',s));
     print(gcf,sprintf('Controller_comparison_%d.png',s),'-dpng','-r300');
 end
+
+% aggregate performance metrics across repeated simulations
 Results=cell2table(rows,'VariableNames',{'Condition','Seed','Controller', ...
     'Bias_uL','AbsBias_uL','RMSE_uL','MAE_uL','DoseSD_uL','Overshoot_uL', ...
     'CommandOvershoot_uL','ConvergenceCycles','RecoveryCycles','CommandSD_uL', ...
     'DeltaU_SD_uL','Compliance_pct','CommandViolations','RateViolations', ...
     'MeanTime_ms','FallbackOrInvalid'});
 disp(Results);
-% Mean and SD across paired runs; convergence failures retained as NaN.
+% calculate mean and standard deviation of each performance metric
+% across repeated simulations
 Summary=groupsummary(Results,{'Condition','Controller'},{'mean','std'}, ...
     Results.Properties.VariableNames(4:end));
-% Explicit convergence success counts (NaN means not observed).
+% determine the number of successful convergence and recovery events
 Success=groupsummary(addvars(Results,~isnan(Results.ConvergenceCycles), ...
     ~isnan(Results.RecoveryCycles),'NewVariableNames',{'Converged','Recovered'}), ...
     {'Condition','Controller'},'sum',{'Converged','Recovered'});
 disp(Summary); disp(Success);
+
+% Export simulation results
 
 %writetable(Results,'Controller_comparison_runs.csv');
 %writetable(Summary,'Controller_comparison_summary.csv');
@@ -148,133 +219,7 @@ save('Controller_comparison.mat','Runs','Results','Summary','Success', ...
     'params','L','conditions','labels','constrainADCS','normalizeADCS', ...
     'window','biasTol','dwell','stepCycle','biasStep');
 
-%% Precision gain and RMSE performance comparison
-
-% nConditions = numel(conditions);
-% 
-% % Initialize performance metrics
-% AvgRMSE_MPC = zeros(nConditions,1);
-% AvgRMSE_ADCS = zeros(nConditions,1);
-% 
-% SD_RMSE_MPC = zeros(nConditions,1);
-% SD_RMSE_ADCS = zeros(nConditions,1);
-% 
-% AvgSD_MPC = zeros(nConditions,1);
-% AvgSD_ADCS = zeros(nConditions,1);
-% 
-% SD_SD_MPC = zeros(nConditions,1);
-% SD_SD_ADCS = zeros(nConditions,1);
-% 
-% PrecisionGain = NaN(nConditions,1);
-% RMSEReduction = NaN(nConditions,1);
-% 
-% for s = 1:nConditions
-% 
-%     % Extract results for each operating condition
-%     idxMPC = strcmp(Results.Condition,conditions{s}) & ...
-%              strcmp(Results.Controller,'RLS-ILC-MPC');
-% 
-%     idxADCS = strcmp(Results.Condition,conditions{s}) & ...
-%               strcmp(Results.Controller,'AR-ADCS');
-% 
-%     % Extract RMSE across all simulations
-%     RMSE_MPC = Results.RMSE_uL(idxMPC);
-%     RMSE_ADCS = Results.RMSE_uL(idxADCS);
-% 
-%     % Extract dosing standard deviations
-%     DoseSD_MPC = Results.DoseSD_uL(idxMPC);
-%     DoseSD_ADCS = Results.DoseSD_uL(idxADCS);
-% 
-%     % Average RMSE
-%     AvgRMSE_MPC(s) = mean(RMSE_MPC);
-%     AvgRMSE_ADCS(s) = mean(RMSE_ADCS);
-% 
-%     % Standard deviation of RMSE across simulations
-%     SD_RMSE_MPC(s) = std(RMSE_MPC);
-%     SD_RMSE_ADCS(s) = std(RMSE_ADCS);
-% 
-%     % Average dosing standard deviation
-%     AvgSD_MPC(s) = mean(DoseSD_MPC);
-%     AvgSD_ADCS(s) = mean(DoseSD_ADCS);
-% 
-%     % Variability in dosing SD across simulations
-%     SD_SD_MPC(s) = std(DoseSD_MPC);
-%     SD_SD_ADCS(s) = std(DoseSD_ADCS);
-% 
-%     % Precision gain relative to AR-ADCS
-%     if AvgSD_ADCS(s) > 0
-%         PrecisionGain(s) = ...
-%             (AvgSD_ADCS(s)-AvgSD_MPC(s)) ...
-%             /AvgSD_ADCS(s)*100;
-%     end
-% 
-%     % RMSE reduction relative to AR-ADCS
-%     if AvgRMSE_ADCS(s) > 0
-%         RMSEReduction(s) = ...
-%             (AvgRMSE_ADCS(s)-AvgRMSE_MPC(s)) ...
-%             /AvgRMSE_ADCS(s)*100;
-%     end
-% 
-% end
-
-%% Generate performance comparison table
-% 
-% PerformanceComparison = table( ...
-%     conditions(:), ...
-%     AvgRMSE_MPC, ...
-%     SD_RMSE_MPC, ...
-%     AvgRMSE_ADCS, ...
-%     SD_RMSE_ADCS, ...
-%     AvgSD_MPC, ...
-%     SD_SD_MPC, ...
-%     AvgSD_ADCS, ...
-%     SD_SD_ADCS, ...
-%     PrecisionGain, ...
-%     RMSEReduction, ...
-%     'VariableNames',{ ...
-%         'Condition', ...
-%         'MPC_MeanRMSE_uL', ...
-%         'MPC_SD_RMSE_uL', ...
-%         'ADCS_MeanRMSE_uL', ...
-%         'ADCS_SD_RMSE_uL', ...
-%         'MPC_MeanDoseSD_uL', ...
-%         'MPC_SD_DoseSD_uL', ...
-%         'ADCS_MeanDoseSD_uL', ...
-%         'ADCS_SD_DoseSD_uL', ...
-%         'PrecisionGain_pct', ...
-%         'RMSEReduction_pct'});
-% 
-% disp('Precision and tracking performance comparison');
-% disp(PerformanceComparison);
-% 
-% % Export results
-% writetable(PerformanceComparison, ...
-%     'Controller_precision_comparison.csv');
-
-
-%% Report-ready performance table
-
-% ReportTable = table( ...
-%     conditions(:), ...
-%     compose('%.3f +/- %.3f',AvgRMSE_MPC,SD_RMSE_MPC), ...
-%     compose('%.3f +/- %.3f',AvgRMSE_ADCS,SD_RMSE_ADCS), ...
-%     compose('%.3f +/- %.3f',AvgSD_MPC,SD_SD_MPC), ...
-%     compose('%.3f +/- %.3f',AvgSD_ADCS,SD_SD_ADCS), ...
-%     round(PrecisionGain,2), ...
-%     round(RMSEReduction,2), ...
-%     'VariableNames',{ ...
-%         'Condition', ...
-%         'MPC_RMSE', ...
-%         'ADCS_RMSE', ...
-%         'MPC_DoseSD', ...
-%         'ADCS_DoseSD', ...
-%         'PrecisionGain_pct', ...
-%         'RMSEReduction_pct'});
-% 
-% disp(ReportTable);
-
-%writetable(ReportTable,'Controller_report_table.csv');
-%%
+%% define model functions
 
 
 function t=settle_cycles(e,M,tol,dwell)

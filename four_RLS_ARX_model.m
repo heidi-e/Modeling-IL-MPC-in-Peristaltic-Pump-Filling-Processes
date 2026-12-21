@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % RLS-ARX model implementation
 load('ARX_initial_parameters.mat')
 

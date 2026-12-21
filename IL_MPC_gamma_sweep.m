@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % ILC-MPC: evaluate gamma values
 
 clear;

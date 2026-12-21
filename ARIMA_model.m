@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % ARIMA (10) model based on 2023 paper
 % uses ordinary least squares
 

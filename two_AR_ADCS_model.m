@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % AR-ADCS Model Replicating 2023 Paper's Example
 % part 2
 

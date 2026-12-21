@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % MPC controller
 
 function u_next = MPC_controller( ...

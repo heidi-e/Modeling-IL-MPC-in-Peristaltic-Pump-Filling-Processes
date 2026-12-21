@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % ADCS compensation controller
 % inverse ratio compensation equations
 

@@ -1,4 +1,5 @@
 %% Heidi Eren
+% hce2108
 % visualize uncomp core dataset
 
 clear;
