@@ -1,7 +1,5 @@
 # Iterative Learning Model Predictive Control for Dose-to-Dose Optimization in Pharmaceutical Peristaltic Pump Filling
 
-##### MEEE 6610 - Nonlinear & Adaptive Control Systems
-##### Final Project
 ##### By Heidi Eren
 
 ## 1. Project overview
